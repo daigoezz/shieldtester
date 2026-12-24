@@ -38,7 +38,7 @@ input,select{width:100%;background:#111a27;color:#edf3fa;border:1px solid var(--
 </head>
 <body>
 <main>
- <header class="top"><div><h1>♟ Chess Engine Analyzer</h1><div class="sub">Analisis langkah menggunakan Stockfish dalam pelayar.</div></div><span class="pill" id="engineState">Memulakan engine…</span></header>
+ <header class="top"><div><h1>♟ Chess Engine Analyzer</h1><div class="sub">Analisis langkah menggunakan Stockfish dalam pelayar · HTML tunggal</div></div><span class="pill" id="engineState">Memulakan engine…</span></header>
  <section class="layout">
   <div class="panel">
    <div class="boardwrap"><div class="ranks" id="ranks"></div><div class="board" id="board" aria-label="Chess board"></div></div>
@@ -134,27 +134,33 @@ $("flip").onclick=()=>{flipped=!flipped;render()};
 $("reset").onclick=()=>{game.reset();history=[game.fen()];sanHistory=[];cursor=0;selected=null;stopSearch();render();$("score").textContent="—";$("bestmove").textContent="—";$("depth").textContent="—";$("verdict").textContent="Tekan Analyze position."};
 $("copyfen").onclick=async()=>{try{await navigator.clipboard.writeText(game.fen());$("status").textContent="FEN disalin."}catch(e){$("status").textContent="Tidak dapat copy. Pilih dan salin FEN secara manual."}};
 function setEngineState(s){$("engineState").textContent=s}
-function initEngine(){
+async function initEngine(){
  try{
-  // Worker mesti berasal daripada origin halaman. Blob Worker ini memuatkan
-  // skrip Stockfish daripada CDN; URL WASM dihantar melalui fragment.
-  const engineBase = "https://unpkg.com/stockfish@19.0.2/bin/stockfish-19-lite-single";
-  const workerCode = `importScripts("${engineBase}.js");`;
-  const blobUrl = URL.createObjectURL(
-    new Blob([workerCode], {type:"application/javascript"})
-  );
-  worker = new Worker(blobUrl + "#" + encodeURIComponent(engineBase + ".wasm"));
+  setEngineState("Memuatkan Stockfish…");
+  $("verdict").textContent = "Memuat turun engine catur. Tunggu sebentar…";
+
+  // Single-file mode: download the standalone ASM.js worker source,
+  // then create a Blob Worker. No separate .wasm file is required.
+  const engineUrl = "https://cdnjs.cloudflare.com/ajax/libs/stockfish.js/10.0.2/stockfish.js";
+  const response = await fetch(engineUrl, {cache:"force-cache"});
+  if(!response.ok) throw new Error("CDN returned HTTP " + response.status);
+  const source = await response.text();
+  if(!source || source.length < 100000) throw new Error("Fail Stockfish tidak lengkap.");
+
+  const blob = new Blob([source], {type:"application/javascript"});
+  const blobUrl = URL.createObjectURL(blob);
+  worker = new Worker(blobUrl);
   worker.onmessage = e => onEngineMessage(String(e.data));
   worker.onerror = e => {
-    setEngineState("Engine gagal dimuat");
-    $("verdict").textContent =
-      "Stockfish gagal dimuat. Semak sambungan internet atau cuba buka semula halaman. " +
-      (e.message || "");
+   setEngineState("Engine error");
+   $("verdict").textContent = "Ralat Worker: " + (e.message || "Tidak dapat menjalankan Stockfish.");
   };
   worker.postMessage("uci");
  }catch(e){
-  setEngineState("Engine tidak tersedia");
-  $("verdict").textContent = "Worker tidak dapat dimulakan: " + (e.message || e);
+  setEngineState("Engine gagal dimuat");
+  $("verdict").textContent =
+   "Tidak dapat memuat Stockfish: " + (e.message || e) +
+   ". Semak internet atau cuba browser lain.";
  }
 }
 function onEngineMessage(msg){
