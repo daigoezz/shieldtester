@@ -136,11 +136,26 @@ $("copyfen").onclick=async()=>{try{await navigator.clipboard.writeText(game.fen(
 function setEngineState(s){$("engineState").textContent=s}
 function initEngine(){
  try{
-  worker=new Worker("https://cdn.jsdelivr.net/npm/stockfish@19.0.2/bin/stockfish-19-lite-single.js");
-  worker.onmessage=e=>onEngineMessage(String(e.data));
-  worker.onerror=()=>{setEngineState("Engine gagal dimuat");$("verdict").textContent="Stockfish tidak dapat dimuat. Semak internet atau cuba browser lain."};
+  // Worker mesti berasal daripada origin halaman. Blob Worker ini memuatkan
+  // skrip Stockfish daripada CDN; URL WASM dihantar melalui fragment.
+  const engineBase = "https://unpkg.com/stockfish@19.0.2/bin/stockfish-19-lite-single";
+  const workerCode = `importScripts("${engineBase}.js");`;
+  const blobUrl = URL.createObjectURL(
+    new Blob([workerCode], {type:"application/javascript"})
+  );
+  worker = new Worker(blobUrl + "#" + encodeURIComponent(engineBase + ".wasm"));
+  worker.onmessage = e => onEngineMessage(String(e.data));
+  worker.onerror = e => {
+    setEngineState("Engine gagal dimuat");
+    $("verdict").textContent =
+      "Stockfish gagal dimuat. Semak sambungan internet atau cuba buka semula halaman. " +
+      (e.message || "");
+  };
   worker.postMessage("uci");
- }catch(e){setEngineState("Engine tidak tersedia")}
+ }catch(e){
+  setEngineState("Engine tidak tersedia");
+  $("verdict").textContent = "Worker tidak dapat dimulakan: " + (e.message || e);
+ }
 }
 function onEngineMessage(msg){
  if(msg==="uciok"){worker.postMessage("isready");return}
